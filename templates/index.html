@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Python Chat App</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100vh;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Roboto, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        overflow: hidden;
+      }
+
+      .chat-app {
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(20px);
+        position: relative;
+      }
+
+      /* Animated background particles */
+      .bg-particles {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: -1;
+      }
+
+      .particle {
+        position: absolute;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 50%;
+        animation: float 6s ease-in-out infinite;
+      }
+
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0px) rotate(0deg);
+          opacity: 0.7;
+        }
+        50% {
+          transform: translateY(-20px) rotate(180deg);
+          opacity: 1;
+        }
+      }
+
+      /* Header */
+      .chat-header {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        padding: 20px 30px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
+        position: relative;
+        z-index: 10;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+      }
+
+      .app-logo {
+        width: 40px;
+        height: 40px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        font-weight: 600;
+      }
+
+      .app-title {
+        font-size: 24px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .online-count {
+        background: rgba(255, 255, 255, 0.2);
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      /* Username section */
+      .username-section {
+        background: rgba(255, 255, 255, 0.8);
+        padding: 15px 30px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        flex-wrap: wrap;
+      }
+
+      .current-user {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
+        color: #4a5568;
+      }
+
+      .user-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 2px solid #667eea;
+      }
+
+      .username-input-group {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .username-input {
+        padding: 10px 15px;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 14px;
+        outline: none;
+        transition: all 0.3s ease;
+        background: white;
+      }
+
+      .username-input:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      }
+
+      .update-btn {
+        padding: 10px 20px;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+      }
+
+      .update-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+      }
+
+      /* Messages container */
+      .messages-container {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px 30px;
+        background: rgba(248, 250, 252, 0.8);
+        position: relative;
+      }
+
+      .messages-container::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .messages-container::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.05);
+        border-radius: 3px;
+      }
+
+      .messages-container::-webkit-scrollbar-thumb {
+        background: rgba(102, 126, 234, 0.3);
+        border-radius: 3px;
+      }
+
+      /* Message styles */
+      .message {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 20px;
+        animation: slideIn 0.3s ease-out;
+        align-items: flex-start;
+      }
+
+      .message.sent {
+        flex-direction: row-reverse;
+      }
+
+      .message-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        border: 2px solid #fff;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+
+      .message-content {
+        max-width: 70%;
+        position: relative;
+      }
+
+      .message-username {
+        font-size: 12px;
+        font-weight: 600;
+        color: #667eea;
+        margin-bottom: 4px;
+        padding: 0 4px;
+      }
+
+      .message.sent .message-username {
+        color: #764ba2;
+        text-align: right;
+      }
+
+      .message-text {
+        background: white;
+        padding: 12px 16px;
+        border-radius: 18px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        font-size: 14px;
+        line-height: 1.4;
+        word-wrap: break-word;
+        position: relative;
+      }
+
+      .message.sent .message-text {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        margin-left: auto;
+      }
+
+      .message-text::before {
+        content: "";
+        position: absolute;
+        top: 12px;
+        left: -8px;
+        width: 0;
+        height: 0;
+        border-top: 8px solid transparent;
+        border-bottom: 8px solid transparent;
+        border-right: 8px solid white;
+      }
+
+      .message.sent .message-text::before {
+        left: auto;
+        right: -8px;
+        border-left: 8px solid #667eea;
+        border-right: none;
+      }
+
+      .system-message {
+        text-align: center;
+        color: #718096;
+        font-size: 13px;
+        margin: 15px 0;
+        padding: 8px 16px;
+        background: rgba(255, 255, 255, 0.6);
+        border-radius: 20px;
+        display: inline-block;
+        margin-left: 50%;
+        transform: translateX(-50%);
+      }
+
+      /* Input area */
+      .input-area {
+        padding: 20px 30px;
+        background: rgba(255, 255, 255, 0.9);
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        display: flex;
+        gap: 15px;
+        align-items: center;
+      }
+
+      .message-input {
+        flex: 1;
+        padding: 15px 20px;
+        border: 2px solid #e2e8f0;
+        border-radius: 25px;
+        font-size: 14px;
+        outline: none;
+        transition: all 0.3s ease;
+        background: white;
+      }
+
+      .message-input:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      }
+
+      .send-button {
+        width: 50px;
+        height: 50px;
+        border: none;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        font-size: 18px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .send-button:hover {
+        transform: scale(1.1);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+      }
+
+      .send-button:active {
+        transform: scale(0.95);
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Responsive design */
+      @media (max-width: 768px) {
+        .chat-header {
+          padding: 15px 20px;
+        }
+
+        .app-title {
+          font-size: 20px;
+        }
+
+        .username-section {
+          padding: 12px 20px;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
+
+        .username-input-group {
+          justify-content: stretch;
+        }
+
+        .username-input {
+          flex: 1;
+        }
+
+        .messages-container {
+          padding: 15px 20px;
+        }
+
+        .input-area {
+          padding: 15px 20px;
+        }
+
+        .message-content {
+          max-width: 85%;
+        }
+      }
+
+      /* Loading animation */
+      .loading {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+      }
+
+      .loading-dots {
+        display: flex;
+        gap: 4px;
+      }
+
+      .loading-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #667eea;
+        animation: loadingDot 1.4s ease-in-out infinite both;
+      }
+
+      .loading-dot:nth-child(1) {
+        animation-delay: -0.32s;
+      }
+      .loading-dot:nth-child(2) {
+        animation-delay: -0.16s;
+      }
+
+      @keyframes loadingDot {
+        0%,
+        80%,
+        100% {
+          transform: scale(0);
+        }
+        40% {
+          transform: scale(1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Animated background -->
+    <div class="bg-particles">
+      <div
+        class="particle"
+        style="
+          left: 10%;
+          top: 20%;
+          width: 4px;
+          height: 4px;
+          animation-delay: 0s;
+        "
+      ></div>
+      <div
+        class="particle"
+        style="
+          left: 20%;
+          top: 80%;
+          width: 6px;
+          height: 6px;
+          animation-delay: 2s;
+        "
+      ></div>
+      <div
+        class="particle"
+        style="
+          left: 60%;
+          top: 30%;
+          width: 3px;
+          height: 3px;
+          animation-delay: 4s;
+        "
+      ></div>
+      <div
+        class="particle"
+        style="
+          left: 80%;
+          top: 70%;
+          width: 5px;
+          height: 5px;
+          animation-delay: 1s;
+        "
+      ></div>
+      <div
+        class="particle"
+        style="
+          left: 30%;
+          top: 50%;
+          width: 4px;
+          height: 4px;
+          animation-delay: 3s;
+        "
+      ></div>
+      <div
+        class="particle"
+        style="
+          left: 90%;
+          top: 10%;
+          width: 7px;
+          height: 7px;
+          animation-delay: 5s;
+        "
+      ></div>
+    </div>
+
+    <div class="chat-app">
+      <!-- Header -->
+      <header class="chat-header">
+        <div class="header-left">
+          <div class="app-logo">💬</div>
+          <h1 class="app-title">Python Chat App</h1>
+        </div>
+        <div class="online-count">
+          <span id="online-count">● Online</span>
+        </div>
+      </header>
+
+      <!-- Username Section -->
+      <div class="username-section">
+        <div class="current-user">
+          <img
+            id="current-user-avatar"
+            class="user-avatar"
+            src=""
+            alt="Your avatar"
+          />
+          <span id="current-username">Setting up...</span>
+        </div>
+        <div class="username-input-group">
+          <input
+            type="text"
+            id="username-input"
+            class="username-input"
+            placeholder="Enter new username"
+          />
+          <button id="update-username-button" class="update-btn">Update</button>
+        </div>
+      </div>
+
+      <!-- Messages Container -->
+      <div class="messages-container" id="chat-messages">
+        <div class="loading">
+          <div class="loading-dots">
+            <div class="loading-dot"></div>
+            <div class="loading-dot"></div>
+            <div class="loading-dot"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input Area -->
+      <form class="input-area" id="chat-form" autocomplete="off">
+        <input
+          type="text"
+          id="message-input"
+          class="message-input"
+          placeholder="Type your message..."
+          autocomplete="off"
+        />
+        <button
+          id="send-button"
+          class="send-button"
+          type="submit"
+          title="Send"
+          aria-label="Send message"
+        >
+          <span>→</span>
+        </button>
+      </form>
+    </div>
+
+    <script>
+      const socket = io();
+      const chatMessages = document.getElementById("chat-messages");
+      const messageInput = document.getElementById("message-input");
+      const sendButton = document.getElementById("send-button");
+      const currentUsernameSpan = document.getElementById("current-username");
+      const currentUserAvatar = document.getElementById("current-user-avatar");
+      const usernameInput = document.getElementById("username-input");
+      const updateUsernameButton = document.getElementById(
+        "update-username-button"
+      );
+      const chatForm = document.getElementById("chat-form");
+      const onlineCount = document.getElementById("online-count");
+
+      let currentUsername = "";
+      let isConnected = false;
+
+      // Clear loading animation after initial load
+      setTimeout(() => {
+        const loading = document.querySelector(".loading");
+        if (loading) loading.remove();
+      }, 1500);
+
+      // Socket.IO events
+      socket.on("connect", () => {
+        isConnected = true;
+        onlineCount.textContent = "● Connected";
+        onlineCount.style.color = "#48bb78";
+      });
+
+      socket.on("disconnect", () => {
+        isConnected = false;
+        onlineCount.textContent = "● Disconnected";
+        onlineCount.style.color = "#f56565";
+      });
+
+      socket.on("set_username", (data) => {
+        currentUsername = data.username;
+        currentUsernameSpan.textContent = `You: ${currentUsername}`;
+        const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+          currentUsername
+        )}&background=667eea&color=fff&length=2&bold=true&size=96`;
+        currentUserAvatar.src = avatarUrl;
+      });
+
+      socket.on("user_joined", (data) => {
+        addMessage(`${data.username} joined the chat`, "system");
+      });
+
+      socket.on("user_left", (data) => {
+        addMessage(`${data.username} left the chat`, "system");
+      });
+
+      socket.on("new_message", (data) => {
+        addMessage(data.message, "user", data.username, data.avatar);
+      });
+
+      socket.on("username_updated", (data) => {
+        addMessage(
+          `${data.old_username} changed their name to ${data.new_username}`,
+          "system"
+        );
+        if (currentUsername.trim() === data.old_username.trim()) {
+          currentUsername = data.new_username;
+          currentUsernameSpan.textContent = `You: ${currentUsername}`;
+          const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+            currentUsername
+          )}&background=667eea&color=fff&length=2&bold=true&size=96`;
+          currentUserAvatar.src = avatarUrl;
+        }
+      });
+
+      // Event listeners
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sendMessage();
+      });
+
+      sendButton.addEventListener("click", (e) => {
+        e.preventDefault();
+        sendMessage();
+      });
+
+      messageInput.addEventListener("keypress", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      updateUsernameButton.addEventListener("click", updateUsername);
+
+      usernameInput.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") {
+          updateUsername();
+        }
+      });
+
+      function sendMessage() {
+        const message = messageInput.value.trim();
+        if (message && isConnected) {
+          socket.emit("send_message", { message });
+          messageInput.value = "";
+          messageInput.focus();
+        }
+      }
+
+      function updateUsername() {
+        const newUsername = usernameInput.value.trim();
+        if (newUsername && newUsername !== currentUsername && isConnected) {
+          socket.emit("update_username", { username: newUsername });
+          usernameInput.value = "";
+        }
+      }
+
+      function addMessage(message, type, username = "", avatar = "") {
+        const messageElement = document.createElement("div");
+
+        if (type === "user") {
+          messageElement.className = "message";
+          const isSentMessage = username === currentUsername;
+          if (isSentMessage) messageElement.classList.add("sent");
+
+          const avatarImg = document.createElement("img");
+          avatarImg.className = "message-avatar";
+          avatarImg.src =
+            avatar ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+              username
+            )}&background=667eea&color=fff&length=2&bold=true&size=96`;
+          avatarImg.alt = `${username}'s avatar`;
+          avatarImg.referrerPolicy = "no-referrer";
+
+          const contentDiv = document.createElement("div");
+          contentDiv.className = "message-content";
+
+          const usernameDiv = document.createElement("div");
+          usernameDiv.className = "message-username";
+          usernameDiv.textContent = username;
+
+          const messageText = document.createElement("div");
+          messageText.className = "message-text";
+          messageText.textContent = message;
+
+          contentDiv.appendChild(usernameDiv);
+          contentDiv.appendChild(messageText);
+
+          messageElement.appendChild(avatarImg);
+          messageElement.appendChild(contentDiv);
+        } else {
+          messageElement.className = "system-message";
+          messageElement.textContent = message;
+        }
+
+        chatMessages.appendChild(messageElement);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+
+      // Connection error handling
+      socket.on("connect_error", (err) => {
+        addMessage("Unable to connect to chat server.", "system");
+        onlineCount.textContent = "● Connection Error";
+        onlineCount.style.color = "#f56565";
+      });
+
+      // Focus on message input when page loads
+      window.addEventListener("load", () => {
+        messageInput.focus();
+      });
+    </script>
+  </body>
+</html>
